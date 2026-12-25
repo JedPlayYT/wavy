@@ -1,14 +1,74 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Wavy Display</title>
-<!-- Für iCUE „Web-URL“: iCUE erlaubt nur https, Wavy läuft lokal mit http. Diese Seite wartet auf das Wavy auf diesem PC
-     (127.0.0.1) und wechselt dann dorthin. Es werden keine Daten verschickt. -->
-<style>html,body{height:100%;margin:0;background:#0c0b14;color:#fff;font-family:"Segoe UI",system-ui,sans-serif}body{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}b{font-size:14vmin}span{font-size:5.4vmin;color:rgba(255,255,255,.6);margin-top:2vmin}</style>
-</head><body><b>Wavy</b><span id="t">Waiting for Wavy …</span>
+<html lang="de"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Wavy Display</title>
+<!-- Wavy auf dem Display einer Wasserkühlung (iCUE: Bildschirmtyp „Web-URL“). Rund gedacht, alles in vmin → passt auf jede Auflösung.
+     Liegt doppelt: lokal unter http://127.0.0.1:8792/lcd und (weil iCUE nur https nimmt) auf der Wavy-Webseite unter /lcd/.
+     Dort holt sie Song und Cover vom Wavy auf diesem PC. Sie schickt keine Daten ins Internet. -->
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#fff;font-family:"Segoe UI",Roboto,system-ui,sans-serif;cursor:none}
+#s{position:absolute;left:50%;top:50%;width:100vmin;height:100vmin;transform:translate(-50%,-50%);border-radius:50%;overflow:hidden;background:#0c0b14}
+.c{position:absolute;inset:0;background:center/cover;opacity:0;transition:opacity .8s,filter .5s}
+.c.on{opacity:1}
+.idle .c{opacity:0}
+.pause .c.on{filter:grayscale(.6) brightness(.55)}
+.shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.15) 30%,rgba(0,0,0,.62) 58%,rgba(0,0,0,.88) 100%)}
+.t{position:absolute;left:14%;right:14%;top:58%;text-align:center;transition:opacity .4s}
+.m{overflow:hidden;white-space:nowrap;-webkit-mask:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.m span{display:inline-block;padding:0 3vmin}
+#ti{font-size:8.6vmin;font-weight:700;line-height:1.25}
+#ar{font-size:5.6vmin;font-weight:500;line-height:1.35;color:rgba(255,255,255,.78);margin:0 6%}
+#tm{font-size:4.8vmin;font-weight:600;margin-top:1.6vmin;color:rgba(255,255,255,.7);font-variant-numeric:tabular-nums}
+.run span{animation:l var(--d) ease-in-out infinite alternate}
+@keyframes l{0%,14%{transform:none}86%,100%{transform:translateX(var(--x))}}
+svg{position:absolute;inset:0;width:100%;height:100%}
+circle{fill:none;stroke-width:2.2}
+#bg{stroke:rgba(255,255,255,.16)}
+#fg{stroke:var(--a,#a78bfa);stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset 1s linear,stroke .8s}
+#p{position:absolute;left:50%;top:36%;width:20vmin;height:20vmin;transform:translate(-50%,-50%);display:none}
+.pause #p{display:block}
+#k{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center}
+#k b{font-size:26vmin;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.1}
+#k i{font-style:normal;font-size:5.6vmin;color:rgba(255,255,255,.6)}
+#k p{font-size:3.9vmin;line-height:1.4;color:rgba(255,255,255,.75);margin-top:3vmin;width:66vmin;text-align:center;overflow-wrap:anywhere;white-space:pre-line}
+.idle #k{display:flex}.idle .t,.idle #p,.idle svg.r,.idle .shade{display:none}
+</style></head><body>
+<div id="s" class="idle"><div class="c"></div><div class="c"></div><div class="shade"></div>
+<svg id="p" viewBox="0 0 24 24"><path fill="#fff" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+<div class="t"><div class="m" id="ti"><span></span></div><div class="m" id="ar"><span></span></div><div id="tm"></div></div>
+<svg class="r" viewBox="0 0 100 100"><circle id="bg" cx="50" cy="50" r="47.6"/><circle id="fg" cx="50" cy="50" r="47.6" pathLength="100" stroke-dasharray="100 200" stroke-dashoffset="100"/></svg>
+<div id="k"><b></b><i></i><p></p></div></div>
 <script>
-var U='http://127.0.0.1:8792/lcd';
-if(/^de/i.test(navigator.language))document.getElementById('t').textContent='Warte auf Wavy …';
-function go(){location.replace(U)}
-function probe(){fetch(U,{mode:'no-cors',cache:'no-store'}).then(go,function(){setTimeout(probe,2000)})}
-// Neuere Browser fragen vor lokalen Abrufen erst nach Erlaubnis – dort ohne Probe direkt wechseln
-(navigator.permissions?navigator.permissions.query({name:'local-network-access'}):Promise.reject()).then(go,probe);
+const $=q=>document.querySelector(q),S=$('#s'),C=document.querySelectorAll('.c');
+const LOCAL=/^(127\.0\.0\.1|localhost)$/.test(location.hostname),BASE=LOCAL?'':'http://127.0.0.1:8792',DE=/^de/i.test(navigator.language);
+const get=p=>fetch(BASE+p,{cache:'no-store'});
+let ever=false,tries=0;
+// Noch nie verbunden: Grund direkt aufs Display schreiben (ein Foto davon reicht zur Fehlersuche)
+async function why(e){let perm='-',up='-';
+  try{perm=(await navigator.permissions.query({name:'local-network-access'})).state}catch{}
+  try{await fetch(BASE+'/lcd',{mode:'no-cors',cache:'no-store'});up='ok'}catch{up='x'}
+  const v=(navigator.userAgent.match(/(?:Edg|QtWebEngine|Chrome)\/[\d.]+/g)||['?']).map(x=>x.replace(/(\.0)+$/,'')).join(' ');
+  $('#k p').textContent=(DE?(up==='ok'?'Wavy gefunden, aber zu alt oder Schalter aus':'Warte auf Wavy …'):(up==='ok'?'Wavy found, but outdated or switched off':'Waiting for Wavy …'))+'\n'+v+(self!==top?' · frame':'')+' · '+perm+' · '+up+' · '+String(e&&e.message||e).slice(0,40)}
+let key='',cov='',cur=0,blob='',lost=0;
+const mm=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
+function text(box,t){const sp=box.firstChild;sp.textContent=t;box.classList.remove('run');const d=sp.offsetWidth-box.clientWidth;
+  if(d>4){box.style.setProperty('--x',-d+'px');box.style.setProperty('--d',Math.max(5,d/(innerHeight*.05)+3)+'s');box.classList.add('run')}}
+async function cover(u){cov=u;let b='';
+  if(u)try{const r=await get('/lcd/cover');if(r.ok)b=URL.createObjectURL(await r.blob())}catch{}
+  if(cov!==u){if(b)URL.revokeObjectURL(b);return}
+  if(!b)cov=''; // beim nächsten Mal nochmal versuchen
+  const old=blob;blob=b;C[cur].classList.remove('on');cur=1-cur;C[cur].style.backgroundImage=b?`url(${b})`:'none';if(b)C[cur].classList.add('on');
+  if(old)setTimeout(()=>URL.revokeObjectURL(old),1500)}
+function clock(){const d=new Date();$('#k b').textContent=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});$('#k i').textContent=d.toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})}
+async function tick(){let n=null;
+  let err='';try{const r=await get('/lcd/np');if(r.ok){n=await r.json();ever=true;$('#k p').textContent=''}else err=r.status;lost=0}catch(e){err=e;if(++lost<3)return setTimeout(tick,1000)}
+  if(err&&!ever&&tries++%5===0)await why(err); // kurzer Aussetzer: Bild stehen lassen
+  const idle=!n||!n.title;S.classList.toggle('idle',idle);
+  if(idle){key='';clock()}
+  else{S.classList.toggle('pause',!n.playing);if(n.accent)S.style.setProperty('--a',n.accent);
+    const k=n.title+'|'+n.artist;if(k!==key){key=k;text($('#ti'),n.title);text($('#ar'),n.artist)}
+    if(n.cover!==cov)cover(n.cover);
+    $('#tm').textContent=n.dur?mm(n.time)+' / '+mm(n.dur):'';
+    $('#fg').style.strokeDashoffset=n.dur?100-Math.min(100,n.time/n.dur*100):100}
+  setTimeout(tick,1000)}
+addEventListener('resize',()=>{key=''});tick();
 </script></body></html>
