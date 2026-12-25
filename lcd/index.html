@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Wavy Display</title>
+<!-- Für iCUE „Web-URL“: iCUE erlaubt nur https, Wavy läuft lokal mit http. Diese Seite wartet auf das Wavy auf diesem PC
+     (127.0.0.1) und wechselt dann dorthin. Es werden keine Daten verschickt. -->
+<style>html,body{height:100%;margin:0;background:#0c0b14;color:#fff;font-family:"Segoe UI",system-ui,sans-serif}body{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}b{font-size:14vmin}span{font-size:5.4vmin;color:rgba(255,255,255,.6);margin-top:2vmin}</style>
+</head><body><b>Wavy</b><span id="t">Waiting for Wavy …</span>
+<script>
+var U='http://127.0.0.1:8792/lcd';
+if(/^de/i.test(navigator.language))document.getElementById('t').textContent='Warte auf Wavy …';
+function go(){location.replace(U)}
+function probe(){fetch(U,{mode:'no-cors',cache:'no-store'}).then(go,function(){setTimeout(probe,2000)})}
+// Neuere Browser fragen vor lokalen Abrufen erst nach Erlaubnis – dort ohne Probe direkt wechseln
+(navigator.permissions?navigator.permissions.query({name:'local-network-access'}):Promise.reject()).then(go,probe);
+</script></body></html>
